@@ -79,7 +79,13 @@ docker-compose ps
 
 ---
 
-## 🛡️ Production Compatibility
-The application is engineered on Windows Docker Desktop and fully compatible with **Ubuntu Server 24.04 LTS**. All Dockerfiles implement multi-stage production builds and run under non-root system users.
+## 🛡️ Production & Documentation
 
-See [docs/development-setup.md](file:///c:/Users/Soheb/OneDrive%20-%20OOSTELIJKE%20ONDERNEMING%20LLP/Documents/Linux_tool/docs/development-setup.md) for full instructions.
+The application is built with multi-stage production Dockerfiles, non-root containers, Nginx reverse proxy support, and GitHub Actions CI.
+
+- [Production Deployment & Operations Guide](docs/PRODUCTION_DEPLOYMENT.md)
+- [Architecture Specification](docs/architecture.md)
+- [Database Schema & ER Reference](docs/database.md)
+- [Development Setup](docs/development-setup.md)
+- [Demo Mode Isolation Architecture](docs/DEMO_MODE.md)
+- [Usability Audit](docs/USABILITY_AUDIT.md) | [UI Test Report](docs/UI_TEST_REPORT.md) | [Known Limitations](docs/KNOWN_LIMITATIONS.md)
