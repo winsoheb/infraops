@@ -1,0 +1,98 @@
+name: InfraOps CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: infraops_user
+          POSTGRES_PASSWORD: infraops_ci_password
+          POSTGRES_DB: infraops_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U infraops_user -d infraops_db"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      NODE_ENV: test
+      DATABASE_URL: postgresql://infraops_user:infraops_ci_password@127.0.0.1:5432/infraops_db?schema=public
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6379
+      JWT_SECRET: ci_only_jwt_secret_key_that_is_at_least_32_characters_long
+      SSH_CREDENTIALS_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      CORS_ORIGIN: http://127.0.0.1:3000
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: |
+          npm --prefix backend ci
+          npm --prefix worker ci
+          npm --prefix frontend ci
+
+      - name: Apply Prisma migrations & generate client
+        run: |
+          npx --prefix backend prisma migrate deploy --schema=prisma/schema.prisma
+          npx --prefix backend prisma generate --schema=prisma/schema.prisma
+          npx --prefix worker prisma generate --schema=prisma/schema.prisma
+
+      - name: Backend typecheck, build & test suites
+        run: |
+          npm --prefix backend run typecheck
+          npm --prefix backend run build
+          node --test --test-concurrency=1 \
+            backend/dist/modules/demo/__tests__/demo-isolation.test.js \
+            backend/dist/modules/alerts/__tests__/alerts-api.test.js \
+            backend/dist/modules/notifications/__tests__/notifications-api.test.js \
+            backend/dist/modules/reports/__tests__/reports-api.test.js \
+            backend/dist/modules/assets/__tests__/assets-api.test.js \
+            backend/dist/modules/automation/__tests__/automation-api.test.js \
+            backend/dist/modules/monitoring/__tests__/monitoring-api.test.js \
+            backend/dist/modules/auth/__tests__/auth-rbac.test.js \
+            backend/dist/modules/credentials/__tests__/credentials.test.js \
+            backend/dist/modules/users/__tests__/users-roles-e2e.test.js
+
+      - name: Worker typecheck, build & test suites
+        run: |
+          npm --prefix worker run typecheck
+          npm --prefix worker run build
+          node --test --test-concurrency=1 \
+            worker/dist/alerts/__tests__/alerts.test.js \
+            worker/dist/notifications/__tests__/notifications.test.js \
+            worker/dist/automation/__tests__/automation.test.js \
+            worker/dist/monitoring/__tests__/monitoring.test.js \
+            worker/dist/discovery/__tests__/linux-discovery.test.js \
+            worker/dist/discovery/__tests__/ssh-security.test.js \
+            worker/dist/discovery/__tests__/phase2-discovery.test.js
+
+      - name: Frontend typecheck & Next.js production build
+        run: |
+          npx --prefix frontend tsc --noEmit
+          npm --prefix frontend run build
