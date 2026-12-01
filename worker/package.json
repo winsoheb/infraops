@@ -1,0 +1,30 @@
+{
+  "name": "infraops-worker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "InfraOps Asynchronous Job Worker",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "npm run build && node --test dist/discovery/__tests__/linux-discovery.test.js dist/discovery/__tests__/ssh-security.test.js",
+    "start": "node dist/index.js",
+    "dev": "tsx watch src/index.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "6.4.1",
+    "bullmq": "5.41.6",
+    "dotenv": "16.4.7",
+    "ioredis": "5.6.0",
+    "ssh2": "1.16.0",
+    "winston": "3.17.0",
+    "zod": "3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "22.13.9",
+    "@types/ssh2": "1.15.4",
+    "prisma": "6.4.1",
+    "tsx": "4.19.3",
+    "typescript": "5.7.3"
+  }
+}

@@ -1,0 +1,779 @@
+// ==============================================================================
+// InfraOps Prisma Schema
+// Modular Monolith Infrastructure Management Database
+// ==============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==============================================================================
+// Enums
+// ==============================================================================
+
+enum AssetType {
+  SERVER
+  CLOUD_INSTANCE
+  PROXMOX_VM
+  DESKTOP
+  DOCKER_CONTAINER
+  WEBSITE
+}
+
+enum AssetStatus {
+  ONLINE
+  OFFLINE
+  DEGRADED
+  MAINTENANCE
+  UNKNOWN
+}
+
+enum AuthType {
+  PASSWORD
+  SSH_KEY
+  CERTIFICATE
+}
+
+enum CredentialStatus {
+  ACTIVE
+  ROTATED
+  REVOKED
+}
+
+enum JobStatus {
+  PENDING
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum AlertSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum AlertStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+  SUPPRESSED
+}
+
+enum AlertEventType {
+  CREATED
+  UPDATED
+  ACKNOWLEDGED
+  ASSIGNED
+  COMMENTED
+  SUPPRESSED
+  RESOLVED
+  REOPENED
+}
+
+// ==============================================================================
+// User & Role-Based Access Control (RBAC)
+// ==============================================================================
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  email        String     @unique @db.VarChar(255)
+  passwordHash String     @db.VarChar(255)
+  firstName    String     @db.VarChar(100)
+  lastName     String     @db.VarChar(100)
+  isActive     Boolean    @default(true)
+  roleId       String     @db.Uuid
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  lastLoginAt       DateTime?      @db.Timestamptz
+  auditLogs         AuditLog[]
+  createdAlertRules AlertRule[]    @relation("AlertRuleCreatedBy")
+  acknowledgedAlerts Alert[]       @relation("AlertAcknowledgedBy")
+  assignedAlerts    Alert[]        @relation("AlertAssignedTo")
+  resolvedAlerts    Alert[]        @relation("AlertResolvedBy")
+  alertEvents       AlertEvent[]
+  alertComments     AlertComment[]
+  createdAt         DateTime       @default(now()) @db.Timestamptz
+  updatedAt    DateTime   @updatedAt @db.Timestamptz
+
+  @@index([email])
+  @@index([roleId])
+  @@map("users")
+}
+
+model Role {
+  id          String           @id @default(uuid()) @db.Uuid
+  name        String           @unique @db.VarChar(50)
+  description String?          @db.VarChar(255)
+  users       User[]
+  permissions RolePermission[]
+  createdAt   DateTime         @default(now()) @db.Timestamptz
+  updatedAt   DateTime         @updatedAt @db.Timestamptz
+
+  @@index([name])
+  @@map("roles")
+}
+
+model Permission {
+  id          String           @id @default(uuid()) @db.Uuid
+  name        String           @unique @db.VarChar(100)
+  description String?          @db.VarChar(255)
+  roles       RolePermission[]
+  createdAt   DateTime         @default(now()) @db.Timestamptz
+  updatedAt   DateTime         @updatedAt @db.Timestamptz
+
+  @@index([name])
+  @@map("permissions")
+}
+
+model RolePermission {
+  id           String     @id @default(uuid()) @db.Uuid
+  roleId       String     @db.Uuid
+  permissionId String     @db.Uuid
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now()) @db.Timestamptz
+
+  @@unique([roleId, permissionId])
+  @@index([roleId])
+  @@index([permissionId])
+  @@map("role_permissions")
+}
+
+// ==============================================================================
+// Asset & Infrastructure Management
+// ==============================================================================
+
+model Asset {
+  id            String             @id @default(uuid()) @db.Uuid
+  name          String             @db.VarChar(255)
+  type          AssetType
+  status        AssetStatus        @default(UNKNOWN)
+  ipAddress     String?            @db.VarChar(45)
+  macAddress    String?            @db.VarChar(17)
+  location      String?            @db.VarChar(100)
+  tags          String[]           @default([])
+  server        Server?
+  groupMembers  AssetGroupMember[]
+  discoveryJobs DiscoveryJob[]
+  auditLogs     AuditLog[]
+  alertRules    AlertRule[]
+  alerts        Alert[]
+  createdAt     DateTime           @default(now()) @db.Timestamptz
+  updatedAt     DateTime           @updatedAt @db.Timestamptz
+
+  @@index([type])
+  @@index([status])
+  @@index([ipAddress])
+  @@map("assets")
+}
+
+model Server {
+  id               String            @id @default(uuid()) @db.Uuid
+  assetId          String            @unique @db.Uuid
+  asset            Asset             @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  hostname         String            @db.VarChar(255)
+  osType           String            @db.VarChar(50)
+  osVersion        String?           @db.VarChar(100)
+  kernelVersion    String?           @db.VarChar(100)
+  cpuCores         Int?
+  ramTotalMb       BigInt?
+  diskTotalGb      Float?
+  sshPort             Int                      @default(22)
+  environment         String?                  @db.VarChar(50)
+  sshHostFingerprint  String?                  @db.VarChar(128)
+  sshHostKeyAlgorithm String?                  @db.VarChar(50)
+  credentialId        String?                  @db.Uuid
+  credential       ServerCredential? @relation(fields: [credentialId], references: [id], onDelete: SetNull)
+  lastDiscoveredAt    DateTime?                @db.Timestamptz
+  lastCheckedAt       DateTime?                @db.Timestamptz
+  lastSshSuccessAt    DateTime?                @db.Timestamptz
+  lastCheckDurationMs Int?
+  lastFailureReason   String?                  @db.Text
+  availabilityState   String                   @default("UNKNOWN") @db.VarChar(30)
+  hardware            ServerHardware?
+  disks               ServerDisk[]
+  networkInterfaces   ServerNetworkInterface[]
+  metricSnapshots     ServerMetricSnapshot[]
+  diskSnapshots       DiskMetricSnapshot[]
+  networkSnapshots    NetworkMetricSnapshot[]
+  dockerSnapshots     DockerMetricSnapshot[]
+  serviceSnapshots    ServiceMetricSnapshot[]
+  software            ServerSoftware[]
+  services            ServerService[]
+  dockerHost          DockerHost?
+  dockerContainers    DockerContainer[]
+  websites            Website[]
+  alerts              Alert[]
+  createdAt           DateTime                 @default(now()) @db.Timestamptz
+  updatedAt        DateTime          @updatedAt @db.Timestamptz
+
+  @@index([hostname])
+  @@index([osType])
+  @@index([credentialId])
+  @@map("servers")
+}
+
+model ServerHardware {
+  id                String   @id @default(uuid()) @db.Uuid
+  serverId          String   @unique @db.Uuid
+  server            Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  cpuModel          String?  @db.VarChar(255)
+  cpuVendor         String?  @db.VarChar(100)
+  architecture      String?  @db.VarChar(50)
+  physicalCpuCount  Int?
+  totalCores        Int?
+  totalThreads      Int?
+  cpuFrequencyMhz   Float?
+  ramTotalBytes     BigInt?
+  ramAvailableBytes BigInt?
+  ramUsedBytes      BigInt?
+  ramFreeBytes      BigInt?
+  swapTotalBytes    BigInt?
+  swapUsedBytes     BigInt?
+  swapFreeBytes     BigInt?
+  lastDiscoveredAt  DateTime @default(now()) @db.Timestamptz
+  createdAt         DateTime @default(now()) @db.Timestamptz
+  updatedAt         DateTime @updatedAt @db.Timestamptz
+
+  @@map("server_hardware")
+}
+
+model ServerDisk {
+  id                String   @id @default(uuid()) @db.Uuid
+  serverId          String   @db.Uuid
+  server            Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  deviceName        String   @db.VarChar(255)
+  diskModel         String?  @db.VarChar(255)
+  diskSizeBytes     BigInt?
+  partitionName     String?  @db.VarChar(255)
+  filesystemType    String?  @db.VarChar(50)
+  mountPoint        String   @db.VarChar(255)
+  isRoot            Boolean  @default(false)
+  totalBytes        BigInt   @default(0)
+  usedBytes         BigInt   @default(0)
+  availableBytes    BigInt   @default(0)
+  usagePercent      Float    @default(0)
+  inodeTotal        BigInt?
+  inodeUsed         BigInt?
+  inodeAvailable    BigInt?
+  inodeUsagePercent Float?
+  lastDiscoveredAt  DateTime @default(now()) @db.Timestamptz
+  createdAt         DateTime @default(now()) @db.Timestamptz
+  updatedAt         DateTime @updatedAt @db.Timestamptz
+
+  @@unique([serverId, deviceName, mountPoint])
+  @@index([serverId])
+  @@index([mountPoint])
+  @@map("server_disks")
+}
+
+model ServerNetworkInterface {
+  id               String   @id @default(uuid()) @db.Uuid
+  serverId         String   @db.Uuid
+  server           Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  interfaceName    String   @db.VarChar(100)
+  macAddress       String?  @db.VarChar(17)
+  ipv4Address      String?  @db.VarChar(45)
+  ipv6Address      String?  @db.VarChar(64)
+  ipv4Addresses    String[] @default([])
+  ipv6Addresses    String[] @default([])
+  state            String   @db.VarChar(30)
+  rxBytes          BigInt?
+  txBytes          BigInt?
+  rxPackets        BigInt?
+  txPackets        BigInt?
+  rxErrors         BigInt?
+  txErrors         BigInt?
+  lastDiscoveredAt DateTime @default(now()) @db.Timestamptz
+  createdAt        DateTime @default(now()) @db.Timestamptz
+  updatedAt        DateTime @updatedAt @db.Timestamptz
+
+  @@unique([serverId, interfaceName])
+  @@index([serverId])
+  @@map("server_network_interfaces")
+}
+
+model ServerMetricSnapshot {
+  id                 String   @id @default(uuid()) @db.Uuid
+  serverId           String   @db.Uuid
+  server             Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  isOnline           Boolean  @default(true)
+  sshReachable       Boolean  @default(true)
+  checkDurationMs    Int?
+  cpuUsagePercent    Float?
+  loadAvg1           Float?
+  loadAvg5           Float?
+  loadAvg15          Float?
+  cpuCoreCount       Int?
+  ramTotalBytes      BigInt?
+  ramAvailableBytes  BigInt?
+  ramUsedBytes       BigInt?
+  ramCachedBytes     BigInt?
+  swapTotalBytes     BigInt?
+  swapUsedBytes      BigInt?
+  memoryUsagePercent Float?
+  rootDiskTotalBytes BigInt?
+  rootDiskUsedBytes  BigInt?
+  rxBytesTotal       BigInt?
+  txBytesTotal       BigInt?
+  failureReason      String?  @db.Text
+  capturedAt         DateTime @default(now()) @db.Timestamptz
+
+  @@index([serverId, capturedAt])
+  @@index([capturedAt])
+  @@map("server_metric_snapshots")
+}
+
+model DiskMetricSnapshot {
+  id                String   @id @default(uuid()) @db.Uuid
+  serverId          String   @db.Uuid
+  server            Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  mountPoint        String   @db.VarChar(255)
+  filesystem        String   @db.VarChar(255)
+  totalBytes        BigInt
+  usedBytes         BigInt
+  availableBytes    BigInt
+  usagePercent      Float
+  inodeUsagePercent Float?
+  thresholdLevel    String   @default("OK") @db.VarChar(20)
+  capturedAt        DateTime @default(now()) @db.Timestamptz
+
+  @@index([serverId, capturedAt])
+  @@index([serverId, mountPoint, capturedAt])
+  @@index([capturedAt])
+  @@map("disk_metric_snapshots")
+}
+
+model NetworkMetricSnapshot {
+  id            String   @id @default(uuid()) @db.Uuid
+  serverId      String   @db.Uuid
+  server        Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  interfaceName String   @db.VarChar(100)
+  rxBytes       BigInt
+  txBytes       BigInt
+  rxPackets     BigInt?
+  txPackets     BigInt?
+  rxErrors      BigInt?
+  txErrors      BigInt?
+  rxBytesPerSec Float?
+  txBytesPerSec Float?
+  counterReset  Boolean  @default(false)
+  capturedAt    DateTime @default(now()) @db.Timestamptz
+
+  @@index([serverId, interfaceName, capturedAt])
+  @@index([capturedAt])
+  @@map("network_metric_snapshots")
+}
+
+model DockerMetricSnapshot {
+  id                String   @id @default(uuid()) @db.Uuid
+  serverId          String   @db.Uuid
+  server            Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  daemonAvailable   Boolean
+  runningCount      Int      @default(0)
+  stoppedCount      Int      @default(0)
+  unhealthyCount    Int      @default(0)
+  totalRestartCount Int      @default(0)
+  containersMeta    String?  @db.Text
+  capturedAt        DateTime @default(now()) @db.Timestamptz
+
+  @@index([serverId, capturedAt])
+  @@index([capturedAt])
+  @@map("docker_metric_snapshots")
+}
+
+model ServiceMetricSnapshot {
+  id          String   @id @default(uuid()) @db.Uuid
+  serverId    String   @db.Uuid
+  server      Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  serviceName String   @db.VarChar(255)
+  activeState String   @db.VarChar(50)
+  isFailed    Boolean  @default(false)
+  isCritical  Boolean  @default(false)
+  capturedAt  DateTime @default(now()) @db.Timestamptz
+
+  @@index([serverId, capturedAt])
+  @@index([serverId, serviceName, capturedAt])
+  @@index([capturedAt])
+  @@map("service_metric_snapshots")
+}
+
+model WebsiteMetricSnapshot {
+  id               String    @id @default(uuid()) @db.Uuid
+  websiteId        String    @db.Uuid
+  website          Website   @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+  serverId         String    @db.Uuid
+  statusCode       Int?
+  responseTimeMs   Int?
+  isAvailable      Boolean   @default(false)
+  isRedirect       Boolean   @default(false)
+  redirectUrl      String?   @db.VarChar(500)
+  errorCategory    String?   @db.VarChar(50)
+  errorMessage     String?   @db.Text
+  sslIssuer        String?   @db.VarChar(255)
+  sslSubject       String?   @db.VarChar(255)
+  sslExpiresAt     DateTime? @db.Timestamptz
+  sslDaysRemaining Int?
+  sslValid         Boolean?
+  sslWarningLevel  String?   @db.VarChar(30)
+  capturedAt       DateTime  @default(now()) @db.Timestamptz
+
+  @@index([websiteId, capturedAt])
+  @@index([serverId, capturedAt])
+  @@index([capturedAt])
+  @@map("website_metric_snapshots")
+}
+
+model ServerSoftware {
+  id               String   @id @default(uuid()) @db.Uuid
+  serverId         String   @db.Uuid
+  server           Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  name             String   @db.VarChar(255)
+  version          String   @db.VarChar(255)
+  architecture     String?  @db.VarChar(50)
+  packageManager   String   @db.VarChar(30)
+  isRuntime        Boolean  @default(false)
+  isSecurityAgent  Boolean  @default(false)
+  lastDiscoveredAt DateTime @default(now()) @db.Timestamptz
+  createdAt        DateTime @default(now()) @db.Timestamptz
+  updatedAt        DateTime @updatedAt @db.Timestamptz
+
+  @@unique([serverId, name])
+  @@index([serverId])
+  @@index([isRuntime])
+  @@index([isSecurityAgent])
+  @@map("server_software")
+}
+
+model ServerService {
+  id               String   @id @default(uuid()) @db.Uuid
+  serverId         String   @db.Uuid
+  server           Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  name             String   @db.VarChar(255)
+  loadState        String   @db.VarChar(50)
+  activeState      String   @db.VarChar(50)
+  subState         String   @db.VarChar(50)
+  enabledState     String   @default("unknown") @db.VarChar(50)
+  description      String   @db.VarChar(500)
+  isFailed         Boolean  @default(false)
+  lastDiscoveredAt DateTime @default(now()) @db.Timestamptz
+  createdAt        DateTime @default(now()) @db.Timestamptz
+  updatedAt        DateTime @updatedAt @db.Timestamptz
+
+  @@unique([serverId, name])
+  @@index([serverId])
+  @@index([activeState])
+  @@index([isFailed])
+  @@map("server_services")
+}
+
+model DockerHost {
+  id               String   @id @default(uuid()) @db.Uuid
+  serverId         String   @unique @db.Uuid
+  server           Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  installed        Boolean  @default(false)
+  daemonRunning    Boolean  @default(false)
+  dockerVersion    String?  @db.VarChar(100)
+  composeVersion   String?  @db.VarChar(100)
+  networks         String[] @default([])
+  volumes          String[] @default([])
+  lastDiscoveredAt DateTime @default(now()) @db.Timestamptz
+  createdAt        DateTime @default(now()) @db.Timestamptz
+  updatedAt        DateTime @updatedAt @db.Timestamptz
+
+  @@map("docker_hosts")
+}
+
+model DockerContainer {
+  id               String   @id @default(uuid()) @db.Uuid
+  serverId         String   @db.Uuid
+  server           Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  containerId      String   @db.VarChar(128)
+  name             String   @db.VarChar(255)
+  image            String   @db.VarChar(255)
+  state            String   @db.VarChar(50)
+  status           String   @db.VarChar(255)
+  healthStatus     String?  @db.VarChar(50)
+  restartPolicy    String?  @db.VarChar(50)
+  ports            String   @db.Text
+  lastDiscoveredAt DateTime @default(now()) @db.Timestamptz
+  createdAt        DateTime @default(now()) @db.Timestamptz
+  updatedAt        DateTime @updatedAt @db.Timestamptz
+
+  @@unique([serverId, containerId])
+  @@index([serverId])
+  @@index([state])
+  @@map("docker_containers")
+}
+
+model Website {
+  id               String   @id @default(uuid()) @db.Uuid
+  serverId         String   @db.Uuid
+  server           Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  name             String   @db.VarChar(255)
+  domain           String   @db.VarChar(255)
+  webServer        String   @db.VarChar(50)
+  serviceStatus    String   @default("unknown") @db.VarChar(50)
+  port             Int      @default(80)
+  documentRoot     String?  @db.VarChar(500)
+  upstreams        String[] @default([])
+  sslEnabled       Boolean  @default(false)
+  sslDetails       String?                 @db.VarChar(255)
+  metricSnapshots  WebsiteMetricSnapshot[]
+  alerts           Alert[]
+  lastDiscoveredAt DateTime                @default(now()) @db.Timestamptz
+  createdAt        DateTime @default(now()) @db.Timestamptz
+  updatedAt        DateTime @updatedAt @db.Timestamptz
+
+  @@unique([serverId, domain, port])
+  @@index([serverId])
+  @@index([domain])
+  @@map("websites")
+}
+
+model ServerCredential {
+  id              String           @id @default(uuid()) @db.Uuid
+  name            String           @db.VarChar(100)
+  authType        AuthType
+  username        String           @db.VarChar(100)
+  encryptedSecret String           @db.Text
+  keyPassphrase   String?          @db.Text
+  isManaged       Boolean          @default(false)
+  keyAlgorithm    String?          @db.VarChar(30)
+  publicKey       String?          @db.Text
+  fingerprint     String?          @db.VarChar(128)
+  status          CredentialStatus @default(ACTIVE)
+  rotatedFromId   String?          @db.Uuid
+  revokedAt       DateTime?        @db.Timestamptz
+  createdByUserId String?          @db.Uuid
+  assetGroupId    String?          @db.Uuid
+  assetGroup      AssetGroup?      @relation(fields: [assetGroupId], references: [id], onDelete: SetNull)
+  servers         Server[]
+  createdAt       DateTime         @default(now()) @db.Timestamptz
+  updatedAt       DateTime         @updatedAt @db.Timestamptz
+
+  @@index([name])
+  @@index([status])
+  @@index([fingerprint])
+  @@map("server_credentials")
+}
+
+model AssetGroup {
+  id          String             @id @default(uuid()) @db.Uuid
+  name        String             @unique @db.VarChar(100)
+  description String?            @db.VarChar(255)
+  color       String?            @db.VarChar(7)
+  members     AssetGroupMember[]
+  credentials ServerCredential[]
+  createdAt   DateTime           @default(now()) @db.Timestamptz
+  updatedAt   DateTime           @updatedAt @db.Timestamptz
+
+  @@index([name])
+  @@map("asset_groups")
+}
+
+model AssetGroupMember {
+  id        String     @id @default(uuid()) @db.Uuid
+  assetId   String     @db.Uuid
+  groupId   String     @db.Uuid
+  asset     Asset      @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  group     AssetGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdAt DateTime   @default(now()) @db.Timestamptz
+
+  @@unique([assetId, groupId])
+  @@index([assetId])
+  @@index([groupId])
+  @@map("asset_group_members")
+}
+
+// ==============================================================================
+// Discovery Jobs & Background Tasks
+// ==============================================================================
+
+model DiscoveryJob {
+  id            String    @id @default(uuid()) @db.Uuid
+  targetRange   String    @db.VarChar(255)
+  status        JobStatus @default(PENDING)
+  triggeredBy   String?   @db.VarChar(100)
+  assetId       String?   @db.Uuid
+  asset         Asset?    @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  resultSummary String?   @db.Text
+  errorDetails  String?   @db.Text
+  startedAt     DateTime? @db.Timestamptz
+  completedAt   DateTime? @db.Timestamptz
+  createdAt     DateTime  @default(now()) @db.Timestamptz
+  updatedAt     DateTime  @updatedAt @db.Timestamptz
+
+  @@index([status])
+  @@index([targetRange])
+  @@index([startedAt])
+  @@map("discovery_jobs")
+}
+
+// ==============================================================================
+// Audit Logging & Compliance
+// ==============================================================================
+
+model AuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String?  @db.Uuid
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action       String   @db.VarChar(100)
+  resourceType String   @db.VarChar(100)
+  resourceId   String?  @db.VarChar(100)
+  assetId      String?  @db.Uuid
+  asset        Asset?   @relation(fields: [assetId], references: [id], onDelete: SetNull)
+  details      String?  @db.Text
+  success      Boolean  @default(true)
+  ipAddress    String?  @db.VarChar(45)
+  userAgent    String?  @db.VarChar(255)
+  createdAt    DateTime @default(now()) @db.Timestamptz
+
+  @@index([action])
+  @@index([resourceType])
+  @@index([createdAt])
+  @@index([userId])
+  @@index([assetId])
+  @@map("audit_logs")
+}
+
+// ==============================================================================
+// Alert Management Engine
+// ==============================================================================
+
+model AlertRule {
+  id                  String                 @id @default(uuid()) @db.Uuid
+  key                 String                 @unique @db.VarChar(100)
+  name                String                 @db.VarChar(255)
+  description         String?                @db.Text
+  category            String                 @db.VarChar(50)
+  metricKey           String                 @db.VarChar(100)
+  operator            String                 @db.VarChar(16)
+  threshold           Float?
+  severity            AlertSeverity          @default(WARNING)
+  evaluationWindowSec Int                    @default(300)
+  consecutiveFailures Int                    @default(1)
+  staleAfterSec       Int                    @default(600)
+  isEnabled           Boolean                @default(true)
+  isBuiltIn           Boolean                @default(false)
+  suppressUntil       DateTime?              @db.Timestamptz
+  maintenanceWindow   String?                @db.VarChar(255)
+  targetAssetId       String?                @db.Uuid
+  targetAsset         Asset?                 @relation(fields: [targetAssetId], references: [id], onDelete: Cascade)
+  createdById         String?                @db.Uuid
+  createdBy           User?                  @relation("AlertRuleCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  alerts              Alert[]
+  evaluationStates    AlertEvaluationState[]
+  createdAt           DateTime               @default(now()) @db.Timestamptz
+  updatedAt           DateTime               @updatedAt @db.Timestamptz
+
+  @@index([category])
+  @@index([isEnabled])
+  @@index([targetAssetId])
+  @@map("alert_rules")
+}
+
+model Alert {
+  id                String         @id @default(uuid()) @db.Uuid
+  fingerprint       String         @db.VarChar(255)
+  activeFingerprint String?        @unique @db.VarChar(255)
+  ruleId            String?        @db.Uuid
+  rule              AlertRule?     @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  assetId           String?        @db.Uuid
+  asset             Asset?         @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  serverId          String?        @db.Uuid
+  server            Server?        @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  websiteId         String?        @db.Uuid
+  website           Website?       @relation(fields: [websiteId], references: [id], onDelete: Cascade)
+  category          String         @db.VarChar(50)
+  resourceKey       String?        @db.VarChar(255)
+  title             String         @db.VarChar(255)
+  description       String         @db.Text
+  severity          AlertSeverity
+  status            AlertStatus    @default(OPEN)
+  firstDetectedAt   DateTime       @default(now()) @db.Timestamptz
+  lastDetectedAt    DateTime       @default(now()) @db.Timestamptz
+  acknowledgedById  String?        @db.Uuid
+  acknowledgedBy    User?          @relation("AlertAcknowledgedBy", fields: [acknowledgedById], references: [id], onDelete: SetNull)
+  acknowledgedAt    DateTime?      @db.Timestamptz
+  assignedToId      String?        @db.Uuid
+  assignedTo        User?          @relation("AlertAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull)
+  assignedAt        DateTime?      @db.Timestamptz
+  resolvedById      String?        @db.Uuid
+  resolvedBy        User?          @relation("AlertResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
+  resolvedAt        DateTime?      @db.Timestamptz
+  suppressedUntil   DateTime?      @db.Timestamptz
+  observedValue     String?        @db.VarChar(255)
+  thresholdValue    String?        @db.VarChar(255)
+  consecutiveCount  Int            @default(1)
+  occurrenceCount   Int            @default(1)
+  metadata          Json?
+  events            AlertEvent[]
+  comments          AlertComment[]
+  createdAt         DateTime       @default(now()) @db.Timestamptz
+  updatedAt         DateTime       @updatedAt @db.Timestamptz
+
+  @@index([fingerprint])
+  @@index([status, severity])
+  @@index([category])
+  @@index([assetId])
+  @@index([serverId])
+  @@index([websiteId])
+  @@index([ruleId])
+  @@index([lastDetectedAt])
+  @@index([resolvedAt])
+  @@map("alerts")
+}
+
+model AlertEvaluationState {
+  id                  String    @id @default(uuid()) @db.Uuid
+  ruleId              String    @db.Uuid
+  rule                AlertRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  fingerprint         String    @db.VarChar(255)
+  consecutiveFailures Int       @default(0)
+  lastStatus          String    @db.VarChar(30)
+  lastObservedValue   String?   @db.VarChar(255)
+  lastEvaluatedAt     DateTime  @default(now()) @db.Timestamptz
+
+  @@unique([ruleId, fingerprint])
+  @@index([fingerprint])
+  @@map("alert_evaluation_states")
+}
+
+model AlertEvent {
+  id             String         @id @default(uuid()) @db.Uuid
+  alertId        String         @db.Uuid
+  alert          Alert          @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  eventType      AlertEventType
+  actorId        String?        @db.Uuid
+  actor          User?          @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  previousStatus AlertStatus?
+  newStatus      AlertStatus?
+  message        String         @db.Text
+  metadata       Json?
+  createdAt      DateTime       @default(now()) @db.Timestamptz
+
+  @@index([alertId, createdAt])
+  @@map("alert_events")
+}
+
+model AlertComment {
+  id        String   @id @default(uuid()) @db.Uuid
+  alertId   String   @db.Uuid
+  alert     Alert    @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  authorId  String?  @db.Uuid
+  author    User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  body      String   @db.Text
+  createdAt DateTime @default(now()) @db.Timestamptz
+  updatedAt DateTime @updatedAt @db.Timestamptz
+
+  @@index([alertId, createdAt])
+  @@map("alert_comments")
+}

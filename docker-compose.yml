@@ -1,0 +1,144 @@
+name: infraops
+
+services:
+  # ============================================================================
+  # Database Service (PostgreSQL 16)
+  # Internal only - no public host port exposure to prevent conflicts
+  # ============================================================================
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-infraops_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-infraops_dev_secret_change_me}
+      POSTGRES_DB: ${POSTGRES_DB:-infraops_db}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - infraops_postgres_data:/var/lib/postgresql/data
+    networks:
+      - infraops-internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-infraops_user} -d ${POSTGRES_DB:-infraops_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ============================================================================
+  # Queue & Cache Service (Redis 7)
+  # Internal only - no public host port exposure to prevent conflicts
+  # ============================================================================
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    volumes:
+      - infraops_redis_data:/data
+    networks:
+      - infraops-internal
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  # ============================================================================
+  # Core Backend API (Express.js + TypeScript + Prisma)
+  # ============================================================================
+  backend:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/backend.Dockerfile
+      target: development
+    restart: unless-stopped
+    ports:
+      - "${BACKEND_PORT:-4000}:4000"
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-infraops_user}:${POSTGRES_PASSWORD:-infraops_dev_secret_change_me}@postgres:5432/${POSTGRES_DB:-infraops_db}?schema=public
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      JWT_SECRET: ${JWT_SECRET:-super_secret_jwt_dev_key_must_be_changed_in_production_32chars}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - ./backend/src:/app/backend/src
+      - ./prisma:/app/prisma
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - infraops-internal
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:4000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ============================================================================
+  # Background Worker (BullMQ + Redis + Node.js)
+  # ============================================================================
+  worker:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/worker.Dockerfile
+      target: development
+    restart: unless-stopped
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://${POSTGRES_USER:-infraops_user}:${POSTGRES_PASSWORD:-infraops_dev_secret_change_me}@postgres:5432/${POSTGRES_DB:-infraops_db}?schema=public
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    volumes:
+      - ./worker/src:/app/worker/src
+      - ./prisma:/app/prisma
+    depends_on:
+      redis:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    networks:
+      - infraops-internal
+
+  # ============================================================================
+  # Frontend Application (Next.js 15 App Router + React 19 + Tailwind CSS)
+  # ============================================================================
+  frontend:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/frontend.Dockerfile
+      target: development
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      NEXT_PUBLIC_API_URL: http://localhost:4000/api
+    volumes:
+      - ./frontend/src:/app/frontend/src
+      - ./frontend/public:/app/frontend/public
+    depends_on:
+      backend:
+        condition: service_started
+    networks:
+      - infraops-internal
+
+# ==============================================================================
+# Isolated Networks & Named Persistent Volumes
+# ==============================================================================
+networks:
+  infraops-internal:
+    driver: bridge
+    name: infraops-network
+
+volumes:
+  infraops_postgres_data:
+    name: infraops_postgres_data
+  infraops_redis_data:
+    name: infraops_redis_data

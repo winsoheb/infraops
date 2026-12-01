@@ -1,0 +1,26 @@
+{
+  "name": "infraops-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "InfraOps - Production-ready Infrastructure Management Platform",
+  "scripts": {
+    "dev": "docker-compose up --build",
+    "dev:down": "docker-compose down",
+    "dev:logs": "docker-compose logs -f",
+    "prisma:generate": "cd backend && npx prisma generate --schema=../prisma/schema.prisma",
+    "prisma:migrate": "cd backend && npx prisma migrate dev --schema=../prisma/schema.prisma"
+  },
+  "workspaces": [
+    "frontend",
+    "backend",
+    "worker"
+  ],
+  "keywords": [
+    "infrastructure",
+    "devops",
+    "monitoring",
+    "management"
+  ],
+  "author": "InfraOps Team",
+  "license": "UNLICENSED"
+}
