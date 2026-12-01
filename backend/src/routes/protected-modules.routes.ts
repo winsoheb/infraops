@@ -4,47 +4,8 @@ import {
   requireCsrf,
   requirePermission,
 } from "../middleware/auth.middleware.js";
-import {
-  PERMISSIONS,
-  type PermissionName,
-} from "../modules/auth/rbac.constants.js";
+import { PERMISSIONS } from "../modules/auth/rbac.constants.js";
 import { prisma } from "../lib/prisma.js";
-
-function createProtectedModuleRouter(
-  moduleName: string,
-  readPermission: PermissionName,
-  writePermission?: PermissionName
-): Router {
-  const router = Router();
-  router.use(requireAuth, requireCsrf);
-
-  router.get(
-    "/",
-    requirePermission(readPermission),
-    (_req: Request, res: Response) => {
-      res.status(200).json({
-        success: true,
-        module: moduleName,
-        data: [],
-      });
-    }
-  );
-
-  if (writePermission) {
-    router.post(
-      "/",
-      requirePermission(writePermission),
-      (_req: Request, res: Response) => {
-        res.status(501).json({
-          status: "error",
-          message: `${moduleName} write operations are not yet implemented`,
-        });
-      }
-    );
-  }
-
-  return router;
-}
 
 export const assetsRouter = Router();
 assetsRouter.use(requireAuth, requireCsrf);
@@ -213,7 +174,4 @@ infrastructureRouter.get(
   }
 );
 
-export const reportsRouter = createProtectedModuleRouter(
-  "reports",
-  PERMISSIONS.REPORTS_READ
-);
+

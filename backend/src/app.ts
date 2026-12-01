@@ -11,6 +11,8 @@ import { authRouter } from "./modules/auth/auth.routes.js";
 import { credentialsRouter } from "./modules/credentials/credentials.routes.js";
 import { discoveryRouter } from "./modules/discovery/discovery.routes.js";
 import { monitoringRouter } from "./modules/monitoring/monitoring.routes.js";
+import { notificationsRouter } from "./modules/notifications/notifications.routes.js";
+import { reportsRouter } from "./modules/reports/reports.routes.js";
 import { permissionsRouter } from "./modules/roles/permissions.routes.js";
 import { rolesRouter } from "./modules/roles/roles.routes.js";
 import { serversRouter } from "./modules/servers/servers.routes.js";
@@ -20,7 +22,6 @@ import {
   assetsRouter,
   dockerRouter,
   infrastructureRouter,
-  reportsRouter,
   websitesRouter,
 } from "./routes/protected-modules.routes.js";
 
@@ -76,6 +77,7 @@ export const createApp = (): Application => {
   app.use("/api/monitoring", monitoringRouter);
   app.use("/api/alerts", alertsRouter);
   app.use("/api/alert-rules", alertRulesRouter);
+  app.use("/api/notifications", notificationsRouter);
   app.use("/api/reports", reportsRouter);
 
   // 404 Route

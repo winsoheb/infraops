@@ -78,6 +78,20 @@ enum AlertEventType {
   REOPENED
 }
 
+enum NotificationChannelType {
+  EMAIL_SMTP
+  WEBHOOK
+  SLACK
+  DISCORD
+}
+
+enum NotificationDeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
 // ==============================================================================
 // User & Role-Based Access Control (RBAC)
 // ==============================================================================
@@ -97,9 +111,10 @@ model User {
   acknowledgedAlerts Alert[]       @relation("AlertAcknowledgedBy")
   assignedAlerts    Alert[]        @relation("AlertAssignedTo")
   resolvedAlerts    Alert[]        @relation("AlertResolvedBy")
-  alertEvents       AlertEvent[]
-  alertComments     AlertComment[]
-  createdAt         DateTime       @default(now()) @db.Timestamptz
+  alertEvents         AlertEvent[]
+  alertComments       AlertComment[]
+  notificationChannels NotificationChannel[] @relation("NotificationChannelCreatedBy")
+  createdAt           DateTime              @default(now()) @db.Timestamptz
   updatedAt    DateTime   @updatedAt @db.Timestamptz
 
   @@index([email])
@@ -717,6 +732,7 @@ model Alert {
   metadata          Json?
   events            AlertEvent[]
   comments          AlertComment[]
+  notifications     NotificationDelivery[]
   createdAt         DateTime       @default(now()) @db.Timestamptz
   updatedAt         DateTime       @updatedAt @db.Timestamptz
 
@@ -776,4 +792,71 @@ model AlertComment {
 
   @@index([alertId, createdAt])
   @@map("alert_comments")
+}
+
+// ==============================================================================
+// Notification Channels & Routing
+// ==============================================================================
+
+model NotificationChannel {
+  id              String                    @id @default(uuid()) @db.Uuid
+  name            String                    @db.VarChar(120)
+  type            NotificationChannelType
+  isEnabled       Boolean                   @default(true)
+  configJson      Json
+  encryptedSecret String?                   @db.Text
+  createdById     String?                   @db.Uuid
+  createdBy       User?                     @relation("NotificationChannelCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  routingRules    NotificationRoutingRule[]
+  deliveries      NotificationDelivery[]
+  createdAt       DateTime                  @default(now()) @db.Timestamptz
+  updatedAt       DateTime                  @updatedAt @db.Timestamptz
+
+  @@index([type])
+  @@index([isEnabled])
+  @@map("notification_channels")
+}
+
+model NotificationRoutingRule {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  name               String                 @db.VarChar(120)
+  channelId          String                 @db.Uuid
+  channel            NotificationChannel    @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  isEnabled          Boolean                @default(true)
+  minSeverity        AlertSeverity          @default(WARNING)
+  categories         String[]               @default([])
+  notifyOnOpen       Boolean                @default(true)
+  notifyOnResolved   Boolean                @default(true)
+  escalationDelaySec Int                    @default(0)
+  cooldownSec        Int                    @default(300)
+  deliveries         NotificationDelivery[]
+  createdAt          DateTime               @default(now()) @db.Timestamptz
+  updatedAt          DateTime               @updatedAt @db.Timestamptz
+
+  @@index([channelId])
+  @@index([isEnabled])
+  @@map("notification_routing_rules")
+}
+
+model NotificationDelivery {
+  id             String                     @id @default(uuid()) @db.Uuid
+  alertId        String?                    @db.Uuid
+  alert          Alert?                     @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  channelId      String                     @db.Uuid
+  channel        NotificationChannel        @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  routingRuleId  String?                    @db.Uuid
+  routingRule    NotificationRoutingRule?   @relation(fields: [routingRuleId], references: [id], onDelete: SetNull)
+  eventType      String                     @db.VarChar(30)
+  idempotencyKey String                     @unique @db.VarChar(255)
+  status         NotificationDeliveryStatus @default(PENDING)
+  attemptCount   Int                        @default(1)
+  responseCode   Int?
+  errorMessage   String?                    @db.Text
+  sentAt         DateTime?                  @db.Timestamptz
+  createdAt      DateTime                   @default(now()) @db.Timestamptz
+
+  @@index([alertId])
+  @@index([channelId, createdAt])
+  @@index([status])
+  @@map("notification_deliveries")
 }

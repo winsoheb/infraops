@@ -2,9 +2,9 @@
 
 import React from "react";
 import Link from "next/link";
-import { AlertTriangle, History, Sliders } from "lucide-react";
+import { AlertTriangle, Bell, History, Sliders } from "lucide-react";
 
-export type AlertsTab = "active" | "rules" | "history";
+export type AlertsTab = "active" | "rules" | "history" | "notifications";
 
 const TABS: Array<{
   key: AlertsTab;
@@ -14,6 +14,7 @@ const TABS: Array<{
 }> = [
   { key: "active", label: "Active Alerts", href: "/alerts", icon: AlertTriangle },
   { key: "rules", label: "Alert Rules", href: "/alerts/rules", icon: Sliders },
+  { key: "notifications", label: "Notifications & Routing", href: "/alerts/notifications", icon: Bell },
   { key: "history", label: "Resolved History", href: "/alerts/history", icon: History },
 ];
 

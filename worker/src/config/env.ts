@@ -61,6 +61,7 @@ const envSchema = z.object({
     .string()
     .default("ssh.service,sshd.service,postgresql.service,redis-server.service,docker.service,nginx.service,apache2.service,httpd.service"),
   ALERT_EVAL_INTERVAL_MS: z.coerce.number().int().min(10000).default(60000),
+  NOTIFICATION_DISPATCH_INTERVAL_MS: z.coerce.number().int().min(10000).default(30000),
 });
 
 const parsed = envSchema.safeParse(process.env);

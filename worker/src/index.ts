@@ -1,6 +1,11 @@
 import { env } from "./config/env.js";
 import { alertsWorker, closeAlertsResources } from "./alerts/alerts.queue.js";
 import { registerAlertSchedules } from "./alerts/alerts.scheduler.js";
+import {
+  closeNotificationsResources,
+  notificationsWorker,
+} from "./notifications/notifications.queue.js";
+import { registerNotificationSchedules } from "./notifications/notifications.scheduler.js";
 import { logger } from "./lib/logger.js";
 import { closePrismaConnection } from "./lib/prisma.js";
 import { closeRedisConnection } from "./lib/redis.js";
@@ -28,6 +33,7 @@ async function shutdown(reason: string, exitCode: number): Promise<void> {
     await discoveryWorker.close();
     await closeMonitoringResources();
     await closeAlertsResources();
+    await closeNotificationsResources();
     logger.info("BullMQ workers closed", { queue: DISCOVERY_QUEUE_NAME });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -93,11 +99,18 @@ void registerAlertSchedules().catch((err) => {
   });
 });
 
+void registerNotificationSchedules().catch((err) => {
+  logger.error("Failed to register notification dispatch schedule", {
+    error: err instanceof Error ? err.message : String(err),
+  });
+});
+
 logger.info("InfraOps worker started", {
   environment: env.NODE_ENV,
   queue: DISCOVERY_QUEUE_NAME,
   monitoringQueue: monitoringWorker.name,
   alertsQueue: alertsWorker.name,
+  notificationsQueue: notificationsWorker.name,
   concurrency: env.WORKER_CONCURRENCY,
   redisHost: env.REDIS_HOST,
   redisPort: env.REDIS_PORT,
