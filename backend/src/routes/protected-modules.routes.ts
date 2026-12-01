@@ -7,23 +7,6 @@ import {
 import { PERMISSIONS } from "../modules/auth/rbac.constants.js";
 import { prisma } from "../lib/prisma.js";
 
-export const assetsRouter = Router();
-assetsRouter.use(requireAuth, requireCsrf);
-assetsRouter.get(
-  "/",
-  requirePermission(PERMISSIONS.ASSETS_READ),
-  async (_req: Request, res: Response, next: NextFunction) => {
-    try {
-      const assets = await prisma.asset.findMany({
-        orderBy: { createdAt: "desc" },
-      });
-      res.status(200).json({ success: true, data: assets });
-    } catch (err) {
-      next(err);
-    }
-  }
-);
-
 export const dockerRouter = Router();
 dockerRouter.use(requireAuth, requireCsrf);
 dockerRouter.get(

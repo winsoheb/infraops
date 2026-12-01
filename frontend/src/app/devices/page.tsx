@@ -1,10 +1,11 @@
-import { ModuleShell } from "@/components/layout/ModuleShell";
+import { AssetInventoryView } from "@/components/assets/AssetInventoryView";
 
 export default function DevicesPage() {
   return (
-    <ModuleShell
+    <AssetInventoryView
+      assetType="DESKTOP"
       title="Desktops & Laptops"
-      description="Managed workstations, endpoint telemetry, and OS compliance."
+      description="Workstation endpoints, office locations, and asset group assignments."
     />
   );
 }

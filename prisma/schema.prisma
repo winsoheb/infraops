@@ -92,6 +92,16 @@ enum NotificationDeliveryStatus {
   SKIPPED
 }
 
+enum AutomationRunStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
 // ==============================================================================
 // User & Role-Based Access Control (RBAC)
 // ==============================================================================
@@ -114,6 +124,8 @@ model User {
   alertEvents         AlertEvent[]
   alertComments       AlertComment[]
   notificationChannels NotificationChannel[] @relation("NotificationChannelCreatedBy")
+  requestedRuns       AutomationRun[]       @relation("AutomationRequestedBy")
+  approvedRuns        AutomationRun[]       @relation("AutomationApprovedBy")
   createdAt           DateTime              @default(now()) @db.Timestamptz
   updatedAt    DateTime   @updatedAt @db.Timestamptz
 
@@ -226,6 +238,7 @@ model Server {
   dockerContainers    DockerContainer[]
   websites            Website[]
   alerts              Alert[]
+  automationRuns      AutomationRun[]
   createdAt           DateTime                 @default(now()) @db.Timestamptz
   updatedAt        DateTime          @updatedAt @db.Timestamptz
 
@@ -859,4 +872,53 @@ model NotificationDelivery {
   @@index([channelId, createdAt])
   @@index([status])
   @@map("notification_deliveries")
+}
+
+// ==============================================================================
+// Controlled Automation & Runbooks
+// ==============================================================================
+
+model AutomationRunbook {
+  id               String          @id @default(uuid()) @db.Uuid
+  key              String          @unique @db.VarChar(100)
+  name             String          @db.VarChar(255)
+  description      String?         @db.Text
+  actionKey        String          @db.VarChar(100)
+  riskLevel        String          @default("LOW") @db.VarChar(20)
+  requiresApproval Boolean         @default(true)
+  isEnabled        Boolean         @default(true)
+  runs             AutomationRun[]
+  createdAt        DateTime        @default(now()) @db.Timestamptz
+  updatedAt        DateTime        @updatedAt @db.Timestamptz
+
+  @@index([isEnabled])
+  @@map("automation_runbooks")
+}
+
+model AutomationRun {
+  id              String              @id @default(uuid()) @db.Uuid
+  runbookId       String              @db.Uuid
+  runbook         AutomationRunbook   @relation(fields: [runbookId], references: [id], onDelete: Cascade)
+  serverId        String              @db.Uuid
+  server          Server              @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  requestedById   String?             @db.Uuid
+  requestedBy     User?               @relation("AutomationRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  approvedById    String?             @db.Uuid
+  approvedBy      User?               @relation("AutomationApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  status          AutomationRunStatus @default(PENDING_APPROVAL)
+  reason          String?             @db.Text
+  rejectionReason String?             @db.Text
+  output          String?             @db.Text
+  errorMessage    String?             @db.Text
+  durationMs      Int?
+  approvedAt      DateTime?           @db.Timestamptz
+  startedAt       DateTime?           @db.Timestamptz
+  completedAt     DateTime?           @db.Timestamptz
+  createdAt       DateTime            @default(now()) @db.Timestamptz
+  updatedAt       DateTime            @updatedAt @db.Timestamptz
+
+  @@index([status, createdAt])
+  @@index([serverId])
+  @@index([runbookId])
+  @@map("automation_runs")
 }

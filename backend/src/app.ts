@@ -6,7 +6,9 @@ import { env } from "./config/env.js";
 import { logger } from "./lib/logger.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { auditRouter } from "./modules/audit/audit.routes.js";
+import { automationRouter } from "./modules/automation/automation.routes.js";
 import { alertRulesRouter, alertsRouter } from "./modules/alerts/alerts.routes.js";
+import { assetsRouter } from "./modules/assets/assets.routes.js";
 import { authRouter } from "./modules/auth/auth.routes.js";
 import { credentialsRouter } from "./modules/credentials/credentials.routes.js";
 import { discoveryRouter } from "./modules/discovery/discovery.routes.js";
@@ -19,7 +21,6 @@ import { serversRouter } from "./modules/servers/servers.routes.js";
 import { usersRouter } from "./modules/users/users.routes.js";
 import { healthRouter } from "./routes/health.routes.js";
 import {
-  assetsRouter,
   dockerRouter,
   infrastructureRouter,
   websitesRouter,
@@ -78,6 +79,7 @@ export const createApp = (): Application => {
   app.use("/api/alerts", alertsRouter);
   app.use("/api/alert-rules", alertRulesRouter);
   app.use("/api/notifications", notificationsRouter);
+  app.use("/api/automation", automationRouter);
   app.use("/api/reports", reportsRouter);
 
   // 404 Route

@@ -79,6 +79,13 @@ export const ALLOWED_DISCOVERY_COMMANDS = {
   APACHE_CONF_DUMP:
     "cat /etc/apache2/sites-enabled/*.conf /etc/httpd/conf.d/*.conf 2>/dev/null | head -c 524288 || true",
   CADDY_VERSION: "caddy version 2>/dev/null || true",
+  // Controlled Automation Runbooks
+  RUNBOOK_SYSTEM_HEALTH_CHECK: "uptime && free -m",
+  RUNBOOK_DISK_USAGE_INSPECT: "df -hP",
+  RUNBOOK_FAILED_SERVICES_INSPECT: "systemctl --failed --no-pager",
+  RUNBOOK_DOCKER_PS_INSPECT: 'docker ps -a --format "table {{.Names}}\t{{.Status}}\t{{.Image}}"',
+  RUNBOOK_NGINX_CONFIG_TEST: "nginx -t",
+  RUNBOOK_JOURNALCTL_RECENT_ERRORS: "journalctl -p err -n 50 --no-pager",
 } as const;
 
 export type DiscoveryCommandId = keyof typeof ALLOWED_DISCOVERY_COMMANDS;

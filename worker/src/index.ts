@@ -2,6 +2,10 @@ import { env } from "./config/env.js";
 import { alertsWorker, closeAlertsResources } from "./alerts/alerts.queue.js";
 import { registerAlertSchedules } from "./alerts/alerts.scheduler.js";
 import {
+  automationWorker,
+  closeAutomationResources,
+} from "./automation/automation.queue.js";
+import {
   closeNotificationsResources,
   notificationsWorker,
 } from "./notifications/notifications.queue.js";
@@ -34,6 +38,7 @@ async function shutdown(reason: string, exitCode: number): Promise<void> {
     await closeMonitoringResources();
     await closeAlertsResources();
     await closeNotificationsResources();
+    await closeAutomationResources();
     logger.info("BullMQ workers closed", { queue: DISCOVERY_QUEUE_NAME });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -111,6 +116,7 @@ logger.info("InfraOps worker started", {
   monitoringQueue: monitoringWorker.name,
   alertsQueue: alertsWorker.name,
   notificationsQueue: notificationsWorker.name,
+  automationQueue: automationWorker.name,
   concurrency: env.WORKER_CONCURRENCY,
   redisHost: env.REDIS_HOST,
   redisPort: env.REDIS_PORT,

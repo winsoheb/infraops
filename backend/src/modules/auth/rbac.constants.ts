@@ -39,6 +39,7 @@ export const PERMISSIONS = {
   WEBSITES_MANAGE: "websites:manage",
   REPORTS_READ: "reports:read",
   AUTOMATION_READ: "automation:read",
+  AUTOMATION_REQUEST: "automation:request",
   AUTOMATION_APPROVE: "automation:approve",
   AUDIT_READ: "audit:read",
 } as const;
@@ -73,6 +74,7 @@ export const ROLE_PERMISSION_MATRIX: Record<RoleName, PermissionName[]> = {
     PERMISSIONS.WEBSITES_MANAGE,
     PERMISSIONS.REPORTS_READ,
     PERMISSIONS.AUTOMATION_READ,
+    PERMISSIONS.AUTOMATION_REQUEST,
     PERMISSIONS.AUDIT_READ,
   ],
   OPERATOR: [
@@ -89,6 +91,8 @@ export const ROLE_PERMISSION_MATRIX: Record<RoleName, PermissionName[]> = {
     PERMISSIONS.DOCKER_READ,
     PERMISSIONS.WEBSITES_READ,
     PERMISSIONS.REPORTS_READ,
+    PERMISSIONS.AUTOMATION_READ,
+    PERMISSIONS.AUTOMATION_REQUEST,
   ],
   VIEWER: [
     PERMISSIONS.ASSETS_READ,
@@ -144,9 +148,11 @@ export async function ensureRbacSeeded(): Promise<void> {
       superAdminRoleId = role.id;
     }
 
+    const allowedPermissionIds: string[] = [];
     for (const permName of ROLE_PERMISSION_MATRIX[roleName]) {
       const permissionId = permissionRecords.get(permName);
       if (!permissionId) continue;
+      allowedPermissionIds.push(permissionId);
 
       await prisma.rolePermission.upsert({
         where: {
@@ -162,6 +168,13 @@ export async function ensureRbacSeeded(): Promise<void> {
         update: {},
       });
     }
+
+    await prisma.rolePermission.deleteMany({
+      where: {
+        roleId: role.id,
+        permissionId: { notIn: allowedPermissionIds },
+      },
+    });
   }
 
   const userCount = await prisma.user.count();

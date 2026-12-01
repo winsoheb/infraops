@@ -1,10 +1,11 @@
-import { ModuleShell } from "@/components/layout/ModuleShell";
+import { AssetInventoryView } from "@/components/assets/AssetInventoryView";
 
 export default function CloudPage() {
   return (
-    <ModuleShell
+    <AssetInventoryView
+      assetType="CLOUD_INSTANCE"
       title="Cloud Inventory"
-      description="Multi-cloud compute, storage, and networking resources."
+      description="Multi-cloud instances, regions, public/private IPs, and asset group memberships."
     />
   );
 }
