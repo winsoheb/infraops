@@ -60,6 +60,7 @@ export function signAccessToken(payload: {
   userId: string;
   sid: string;
   role: string;
+  isDemo?: boolean;
 }): string {
   const ttlSeconds = getAccessTokenTtlSeconds();
   return jwt.sign(
@@ -67,6 +68,7 @@ export function signAccessToken(payload: {
       sub: payload.userId,
       sid: payload.sid,
       role: payload.role,
+      ...(payload.isDemo ? { isDemo: true } : {}),
     } satisfies JwtAccessPayload,
     env.JWT_SECRET,
     { expiresIn: ttlSeconds }

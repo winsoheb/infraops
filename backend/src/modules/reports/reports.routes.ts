@@ -23,6 +23,19 @@ export const reportsRouter = Router();
 reportsRouter.use(requireAuth, requireCsrf);
 
 reportsRouter.get(
+  "/",
+  requirePermission(PERMISSIONS.REPORTS_READ),
+  async (_req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await getReportsSummary("7d");
+      res.status(200).json({ success: true, data });
+    } catch (err) {
+      next(err);
+    }
+  }
+);
+
+reportsRouter.get(
   "/summary",
   requirePermission(PERMISSIONS.REPORTS_READ),
   async (req: Request, res: Response, next: NextFunction) => {

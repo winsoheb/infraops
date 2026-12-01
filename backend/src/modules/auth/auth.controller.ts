@@ -6,11 +6,15 @@ import {
   recordAuditLog,
 } from "../audit/audit.service.js";
 import {
+  createSession,
   generateCsrfToken,
   getAccessTokenTtlSeconds,
   invalidateSession,
   loginWithEmailPassword,
+  signAccessToken,
 } from "./auth.service.js";
+import { DEMO_PERMISSIONS } from "../demo/demo.middleware.js";
+import { deleteDemoDataset, initDemoDataset } from "../demo/demo.store.js";
 import {
   ACCESS_TOKEN_COOKIE,
   CSRF_TOKEN_COOKIE,
@@ -110,23 +114,70 @@ export async function logoutHandler(
   try {
     const user = req.user;
     if (user) {
-      await invalidateSession(user.sid, user.id);
-      const ctx = extractRequestContext(req);
-      await recordAuditLog({
-        userId: user.id,
-        action: "AUTH_LOGOUT",
-        resourceType: "Auth",
-        resourceId: user.id,
-        success: true,
-        ipAddress: ctx.ipAddress,
-        userAgent: ctx.userAgent,
-      });
+      if (user.isDemo) {
+        await deleteDemoDataset(user.sid);
+        await invalidateSession(user.sid);
+      } else {
+        await invalidateSession(user.sid, user.id);
+        const ctx = extractRequestContext(req);
+        await recordAuditLog({
+          userId: user.id,
+          action: "AUTH_LOGOUT",
+          resourceType: "Auth",
+          resourceId: user.id,
+          success: true,
+          ipAddress: ctx.ipAddress,
+          userAgent: ctx.userAgent,
+        });
+      }
     }
 
     clearAuthCookies(res);
     res.status(200).json({
       success: true,
       message: "Logged out successfully",
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function demoLoginHandler(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const demoUserId = "demo-user-admin";
+    const sid = await createSession(demoUserId);
+    await initDemoDataset(sid);
+
+    const accessToken = signAccessToken({
+      userId: demoUserId,
+      sid,
+      role: "DEMO_ADMIN",
+      isDemo: true,
+    });
+    const csrfToken = generateCsrfToken();
+
+    setAuthCookies(res, accessToken, csrfToken);
+
+    res.status(200).json({
+      success: true,
+      message: "Entered isolated Demo Mode",
+      data: {
+        user: {
+          id: demoUserId,
+          email: "demo.admin@infraops.demo",
+          firstName: "Alex",
+          lastName: "Mercer (Demo)",
+          role: "DEMO_ADMIN",
+          isDemo: true,
+          permissions: DEMO_PERMISSIONS,
+          isActive: true,
+          lastLoginAt: new Date().toISOString(),
+        },
+      },
     });
   } catch (err) {
     next(err);
@@ -159,6 +210,7 @@ export async function meHandler(
         firstName: user.firstName,
         lastName: user.lastName,
         role: user.role,
+        isDemo: Boolean(user.isDemo),
         permissions: user.permissions,
         isActive: user.isActive,
         lastLoginAt: user.lastLoginAt,

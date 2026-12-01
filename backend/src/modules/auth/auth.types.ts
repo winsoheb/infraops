@@ -21,6 +21,7 @@ export interface JwtAccessPayload {
   sub: string;
   sid: string;
   role: string;
+  isDemo?: boolean;
   iat?: number;
   exp?: number;
 }
@@ -32,6 +33,7 @@ export interface AuthenticatedUser {
   firstName: string;
   lastName: string;
   isActive: boolean;
+  isDemo?: boolean;
   role: string;
   permissions: string[];
   lastLoginAt: Date | null;

@@ -12,6 +12,7 @@ import {
   type AuthenticatedUser,
 } from "../modules/auth/auth.types.js";
 import { ROLES, type PermissionName } from "../modules/auth/rbac.constants.js";
+import { DEMO_PERMISSIONS } from "../modules/demo/demo.middleware.js";
 import {
   extractRequestContext,
   recordAuditLog,
@@ -65,6 +66,24 @@ export async function requireAuth(
         status: "error",
         message: "Session has expired or been invalidated",
       });
+      return;
+    }
+
+    if (payload.isDemo) {
+      req.user = {
+        id: payload.sub,
+        sid: payload.sid,
+        email: "demo.admin@infraops.demo",
+        firstName: "Alex",
+        lastName: "Mercer (Demo)",
+        isActive: true,
+        isDemo: true,
+        role: "DEMO_ADMIN",
+        permissions: DEMO_PERMISSIONS,
+        lastLoginAt: new Date(),
+        createdAt: new Date(),
+      };
+      next();
       return;
     }
 

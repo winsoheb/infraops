@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
@@ -17,11 +17,11 @@ import {
   AlertTriangle,
   FileText,
   Zap,
-  Bot,
   Settings,
   ChevronLeft,
   ChevronRight,
   ShieldCheck,
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -29,12 +29,11 @@ interface NavItem {
   title: string;
   href: string;
   icon: React.ComponentType<{ className?: string }>;
-  badge?: string;
   requiredPermission?: string;
 }
 
 const navItems: NavItem[] = [
-  { title: "Dashboard", href: "/" , icon: LayoutDashboard },
+  { title: "Dashboard", href: "/", icon: LayoutDashboard },
   { title: "Infrastructure", href: "/infrastructure", icon: Network, requiredPermission: "assets:read" },
   { title: "Servers", href: "/servers", icon: Server, requiredPermission: "servers:read" },
   { title: "Cloud Inventory", href: "/cloud", icon: Cloud, requiredPermission: "assets:read" },
@@ -46,28 +45,39 @@ const navItems: NavItem[] = [
   { title: "Alerts", href: "/alerts", icon: AlertTriangle, requiredPermission: "alerts:read" },
   { title: "Reports", href: "/reports", icon: FileText, requiredPermission: "reports:read" },
   { title: "Automation", href: "/automation", icon: Zap, requiredPermission: "automation:read" },
-  { title: "AI Assistant", href: "/ai-assistant", icon: Bot, badge: "AI" },
   { title: "Settings", href: "/settings", icon: Settings, requiredPermission: "users:read" },
 ];
 
 export function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
-  const { hasPermission } = useAuth();
+  const { user, hasPermission } = useAuth();
+
+  useEffect(() => {
+    const handler = () => setMobileOpen((v) => !v);
+    window.addEventListener("infraops:toggle-sidebar", handler);
+    return () => window.removeEventListener("infraops:toggle-sidebar", handler);
+  }, []);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
+
   const visibleNavItems = navItems.filter(
     (item) => !item.requiredPermission || hasPermission(item.requiredPermission)
   );
 
-  return (
+  const navContent = (isMobile: boolean) => (
     <aside
       className={cn(
-        "relative flex flex-col border-r border-border bg-card transition-all duration-300 ease-in-out select-none",
-        collapsed ? "w-20" : "w-64"
+        "relative flex flex-col border-r border-border bg-card transition-all duration-300 ease-in-out select-none h-full",
+        !isMobile && (collapsed ? "w-20" : "w-64"),
+        isMobile && "w-64"
       )}
     >
-      {/* Brand Header */}
       <div className="flex h-16 items-center justify-between px-4 border-b border-border">
-        {!collapsed && (
+        {(!collapsed || isMobile) && (
           <Link href="/" className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
               <ShieldCheck className="h-5 w-5" />
@@ -77,36 +87,46 @@ export function Sidebar() {
                 Infra<span className="text-primary">Ops</span>
               </span>
               <span className="text-[10px] uppercase font-semibold tracking-wider text-muted-foreground">
-                Enterprise v1.0
+                {user?.isDemo ? "Demo Sandbox" : "Enterprise"}
               </span>
             </div>
           </Link>
         )}
 
-        {collapsed && (
+        {collapsed && !isMobile && (
           <div className="mx-auto flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm">
             <ShieldCheck className="h-5 w-5" />
           </div>
         )}
 
-        {/* Collapse toggle */}
-        <button
-          onClick={() => setCollapsed(!collapsed)}
-          className={cn(
-            "p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors",
-            collapsed && "absolute -right-3 top-5 bg-card border border-border shadow-sm rounded-full p-1"
-          )}
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        >
-          {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-4 w-4" />}
-        </button>
+        {isMobile ? (
+          <button
+            onClick={() => setMobileOpen(false)}
+            className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted"
+            aria-label="Close navigation menu"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        ) : (
+          <button
+            onClick={() => setCollapsed(!collapsed)}
+            className={cn(
+              "p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors",
+              collapsed && "absolute -right-3 top-5 bg-card border border-border shadow-sm rounded-full p-1"
+            )}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-4 w-4" />}
+          </button>
+        )}
       </div>
 
-      {/* Navigation List */}
       <div className="flex-1 overflow-y-auto py-4 px-3 space-y-1">
         {visibleNavItems.map((item) => {
           const Icon = item.icon;
-          const isActive = pathname === item.href;
+          const isActive =
+            pathname === item.href ||
+            (item.href !== "/" && pathname.startsWith(`${item.href}/`));
 
           return (
             <Link
@@ -118,7 +138,7 @@ export function Sidebar() {
                   ? "bg-primary text-primary-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground hover:bg-muted"
               )}
-              title={collapsed ? item.title : undefined}
+              title={collapsed && !isMobile ? item.title : undefined}
             >
               <Icon
                 className={cn(
@@ -126,45 +146,42 @@ export function Sidebar() {
                   isActive ? "text-primary-foreground" : "text-muted-foreground group-hover:text-foreground"
                 )}
               />
-
-              {!collapsed && (
+              {(!collapsed || isMobile) && (
                 <span className="flex-1 truncate">{item.title}</span>
-              )}
-
-              {!collapsed && item.badge && (
-                <span
-                  className={cn(
-                    "px-1.5 py-0.5 text-[10px] font-bold rounded-full",
-                    isActive
-                      ? "bg-white/20 text-white"
-                      : item.badge === "AI"
-                      ? "bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300"
-                      : "bg-destructive/10 text-destructive"
-                  )}
-                >
-                  {item.badge}
-                </span>
               )}
             </Link>
           );
         })}
       </div>
 
-      {/* Operational Status Footer */}
-      {!collapsed && (
+      {(!collapsed || isMobile) && (
         <div className="p-4 border-t border-border bg-muted/40">
-          <div className="flex items-center gap-2">
-            <span className="relative flex h-2.5 w-2.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500"></span>
-            </span>
-            <div className="text-xs">
-              <p className="font-medium text-foreground">Worker Node Active</p>
-              <p className="text-muted-foreground text-[11px]">Syncing infrastructure...</p>
-            </div>
+          <div className="text-xs">
+            <p className="font-medium text-foreground">
+              {user?.isDemo ? "Isolated Demo Dataset" : "InfraOps Platform"}
+            </p>
+            <p className="text-muted-foreground text-[11px]">
+              {user?.isDemo ? "No real SSH or prod writes" : "RBAC & Audit Enforced"}
+            </p>
           </div>
         </div>
       )}
     </aside>
+  );
+
+  return (
+    <>
+      <div className="hidden md:flex h-full">{navContent(false)}</div>
+
+      {mobileOpen && (
+        <div className="fixed inset-0 z-50 flex md:hidden">
+          <div
+            className="fixed inset-0 bg-black/60"
+            onClick={() => setMobileOpen(false)}
+          />
+          <div className="relative z-10 h-full">{navContent(true)}</div>
+        </div>
+      )}
+    </>
   );
 }

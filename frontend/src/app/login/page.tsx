@@ -1,15 +1,15 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
-import { ShieldCheck, Lock, Mail, ArrowRight, Server, KeyRound, AlertCircle } from "lucide-react";
+import { ShieldCheck, Lock, Mail, ArrowRight, Play, AlertCircle } from "lucide-react";
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, enterDemoMode } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [demoLoading, setDemoLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -34,13 +34,26 @@ export default function LoginPage() {
     }
   };
 
+  const handleDemo = async () => {
+    setError(null);
+    setDemoLoading(true);
+    try {
+      const result = await enterDemoMode();
+      if (!result.ok) {
+        setError(result.error ?? "Unable to enter Demo Mode.");
+      }
+    } catch {
+      setError("Unable to reach authentication service.");
+    } finally {
+      setDemoLoading(false);
+    }
+  };
+
   return (
     <div className="relative flex min-h-screen w-full items-center justify-center bg-background px-4 py-12">
-      {/* Background decorative grid */}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808012_1px,transparent_1px),linear-gradient(to_bottom,#80808012_1px,transparent_1px)] bg-[size:24px_24px] pointer-events-none" />
 
       <div className="relative w-full max-w-md space-y-6">
-        {/* Brand & Title */}
         <div className="text-center space-y-2">
           <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-lg shadow-primary/25">
             <ShieldCheck className="h-7 w-7" />
@@ -49,11 +62,10 @@ export default function LoginPage() {
             Sign in to Infra<span className="text-primary">Ops</span>
           </h1>
           <p className="text-xs text-muted-foreground">
-            Enterprise Infrastructure Management & Automation Platform
+            Enterprise Infrastructure Management &amp; Automation Platform
           </p>
         </div>
 
-        {/* Login Card */}
         <div className="rounded-2xl border border-border bg-card/95 p-8 shadow-xl backdrop-blur-sm space-y-6">
           {error && (
             <div className="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
@@ -64,12 +76,13 @@ export default function LoginPage() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-foreground">
+              <label htmlFor="login-email" className="text-xs font-semibold text-foreground">
                 Work Email
               </label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <input
+                  id="login-email"
                   type="email"
                   required
                   value={email}
@@ -81,20 +94,13 @@ export default function LoginPage() {
             </div>
 
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-foreground">
-                  Password
-                </label>
-                <a
-                  href="#"
-                  className="text-[11px] font-medium text-primary hover:underline"
-                >
-                  Forgot password?
-                </a>
-              </div>
+              <label htmlFor="login-password" className="text-xs font-semibold text-foreground">
+                Password
+              </label>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <input
+                  id="login-password"
                   type="password"
                   required
                   value={password}
@@ -108,7 +114,7 @@ export default function LoginPage() {
             <div className="pt-2">
               <button
                 type="submit"
-                disabled={loading}
+                disabled={loading || demoLoading}
                 className="w-full flex items-center justify-center gap-2 rounded-lg bg-primary py-2.5 px-4 text-xs font-semibold text-primary-foreground shadow-md hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 transition-all disabled:opacity-50"
               >
                 <span>{loading ? "Authenticating..." : "Sign In to Console"}</span>
@@ -117,48 +123,36 @@ export default function LoginPage() {
             </div>
           </form>
 
-          {/* SSO / LDAP Divider */}
           <div className="relative">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t border-border" />
             </div>
             <div className="relative flex justify-center text-[11px] uppercase">
               <span className="bg-card px-2 text-muted-foreground font-medium">
-                Enterprise SSO
+                Stakeholder Preview
               </span>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-2">
             <button
               type="button"
-              className="flex items-center justify-center gap-2 rounded-lg border border-border bg-muted/40 py-2 px-3 text-xs font-medium hover:bg-muted text-foreground transition-colors"
+              onClick={() => void handleDemo()}
+              disabled={loading || demoLoading}
+              data-testid="enter-demo-mode"
+              className="w-full flex items-center justify-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 py-2.5 px-4 text-xs font-semibold text-amber-300 hover:bg-amber-500/20 transition-colors disabled:opacity-50"
             >
-              <KeyRound className="h-3.5 w-3.5 text-muted-foreground" />
-              <span>OIDC / SAML</span>
+              <Play className="h-3.5 w-3.5" />
+              <span>{demoLoading ? "Starting Isolated Demo..." : "Enter Interactive Demo Mode"}</span>
             </button>
-            <button
-              type="button"
-              className="flex items-center justify-center gap-2 rounded-lg border border-border bg-muted/40 py-2 px-3 text-xs font-medium hover:bg-muted text-foreground transition-colors"
-            >
-              <Server className="h-3.5 w-3.5 text-muted-foreground" />
-              <span>LDAP / AD</span>
-            </button>
-          </div>
-
-          <div className="text-center pt-2">
-            <Link
-              href="/"
-              className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-            >
-              ← Back to Infrastructure Dashboard
-            </Link>
+            <p className="text-[11px] text-center text-muted-foreground">
+              Explores 12 sample Linux servers, monitoring charts, and alert workflows in an isolated sandbox without touching production data or SSH.
+            </p>
           </div>
         </div>
 
-        {/* Security Notice */}
         <p className="text-center text-[11px] text-muted-foreground">
-          Authorized personnel only. All access attempts are logged to the InfraOps Audit Trail.
+          Authorized personnel only. All production access attempts are logged to the InfraOps Audit Trail.
         </p>
       </div>
     </div>

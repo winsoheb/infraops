@@ -6,6 +6,7 @@ import { env } from "./config/env.js";
 import { logger } from "./lib/logger.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { auditRouter } from "./modules/audit/audit.routes.js";
+import { demoIsolationMiddleware } from "./modules/demo/demo.middleware.js";
 import { automationRouter } from "./modules/automation/automation.routes.js";
 import { alertRulesRouter, alertsRouter } from "./modules/alerts/alerts.routes.js";
 import { assetsRouter } from "./modules/assets/assets.routes.js";
@@ -62,6 +63,9 @@ export const createApp = (): Application => {
   // Public Health & Authentication Routes
   app.use("/api/health", healthRouter);
   app.use("/api/auth", authRouter);
+
+  // Strict Demo Mode Isolation Boundary (blocks all production DB/SSH/worker access)
+  app.use("/api", demoIsolationMiddleware);
 
   // Protected API Routes (RBAC enforced)
   app.use("/api/users", usersRouter);

@@ -10,6 +10,7 @@ export interface AuthUser {
   firstName: string;
   lastName: string;
   role: string;
+  isDemo?: boolean;
   permissions: string[];
   isActive: boolean;
   lastLoginAt: string | null;
@@ -20,6 +21,8 @@ interface AuthContextValue {
   loading: boolean;
   hasPermission: (permission: string) => boolean;
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  enterDemoMode: () => Promise<{ ok: boolean; error?: string }>;
+  exitDemoMode: () => Promise<void>;
   logout: () => Promise<void>;
   refreshUser: () => Promise<void>;
 }
@@ -107,25 +110,68 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [router]
   );
 
-  const logout = useCallback(async () => {
-    await apiFetch("/auth/logout", { method: "POST" });
-    setUser(null);
-    router.replace("/login");
+  const enterDemoMode = useCallback(async (): Promise<{ ok: boolean; error?: string }> => {
+    const res = await apiFetch<{
+      success?: boolean;
+      message?: string;
+      data?: { user?: AuthUser };
+    }>("/auth/demo-login", {
+      method: "POST",
+      body: JSON.stringify({}),
+    });
+
+    if (res.ok && res.data?.data?.user) {
+      setUser(res.data.data.user);
+      router.replace("/");
+      return { ok: true };
+    }
+
+    return {
+      ok: false,
+      error: res.data?.message || "Unable to start Demo Mode",
+    };
   }, [router]);
 
-  const isPublic = PUBLIC_ROUTES.has(pathname);
+  const logout = useCallback(async () => {
+    try {
+      await apiFetch("/auth/logout", { method: "POST" });
+    } finally {
+      setUser(null);
+      router.replace("/login");
+    }
+  }, [router]);
+
+  const exitDemoMode = useCallback(async () => {
+    try {
+      await apiFetch("/auth/demo-exit", { method: "POST" });
+    } finally {
+      setUser(null);
+      router.replace("/login");
+    }
+  }, [router]);
+
+  if (loading && !PUBLIC_ROUTES.has(pathname)) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-background text-sm text-muted-foreground">
+        Verifying session...
+      </div>
+    );
+  }
 
   return (
     <AuthContext.Provider
-      value={{ user, loading, hasPermission, login, logout, refreshUser }}
+      value={{
+        user,
+        loading,
+        hasPermission,
+        login,
+        enterDemoMode,
+        exitDemoMode,
+        logout,
+        refreshUser,
+      }}
     >
-      {!isPublic && loading ? (
-        <div className="flex min-h-screen items-center justify-center bg-background text-xs text-muted-foreground">
-          Verifying session...
-        </div>
-      ) : !isPublic && !user ? null : (
-        children
-      )}
+      {children}
     </AuthContext.Provider>
   );
 }
